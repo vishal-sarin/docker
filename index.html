@@ -1,155 +1,138 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Love Calculator ❤️</title>
-
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: Arial, sans-serif;
-            background: linear-gradient(135deg, #ff758c, #ff7eb3);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-
-        .container {
-            background: white;
-            padding: 35px;
-            border-radius: 20px;
-            text-align: center;
-            width: 90%;
-            max-width: 400px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-        }
-
-        h1 {
-            color: #ff3366;
-            margin-bottom: 10px;
-        }
-
-        .heart {
-            font-size: 55px;
-            margin: 15px;
-            animation: beat 1s infinite;
-        }
-
-        @keyframes beat {
-            50% { transform: scale(1.2); }
-        }
-
-        input {
-            width: 100%;
-            padding: 13px;
-            margin: 10px 0;
-            border: 2px solid #ff9ab5;
-            border-radius: 10px;
-            font-size: 16px;
-        }
-
-        button {
-            width: 100%;
-            padding: 13px;
-            background: #ff3366;
-            color: white;
-            border: none;
-            border-radius: 10px;
-            font-size: 18px;
-            cursor: pointer;
-            margin-top: 15px;
-        }
-
-        button:hover {
-            background: #e6004c;
-        }
-
-        #result {
-            margin-top: 25px;
-            color: #ff3366;
-            font-size: 22px;
-            font-weight: bold;
-        }
-
-        #message {
-            margin-top: 10px;
-            color: #555;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>India State Temperature Dashboard</title>
+  <style>
+    :root { color-scheme: light; --ink:#172033; --muted:#667085; --line:#e7eaf0; --blue:#2563eb; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: Inter, system-ui, Arial, sans-serif; color:var(--ink); background:linear-gradient(145deg,#eef5ff,#f8fafc 55%,#fff7ed); min-height:100vh; }
+    .wrap { width:min(1120px,92%); margin:0 auto; padding:38px 0 54px; }
+    header { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; flex-wrap:wrap; margin-bottom:24px; }
+    h1 { margin:0 0 8px; font-size:clamp(26px,4vw,38px); letter-spacing:-1px; }
+    .sub { margin:0; color:var(--muted); line-height:1.5; }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; }
+    input,button { font:inherit; border-radius:12px; padding:11px 14px; }
+    input { border:1px solid #d7deea; background:white; min-width:230px; outline:none; }
+    input:focus { border-color:var(--blue); box-shadow:0 0 0 3px #2563eb18; }
+    button { border:0; color:white; background:var(--blue); cursor:pointer; font-weight:650; }
+    button:disabled { opacity:.6; cursor:wait; }
+    .info { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; color:var(--muted); font-size:13px; margin:14px 2px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:14px; }
+    .card { background:rgba(255,255,255,.92); border:1px solid var(--line); border-radius:18px; padding:17px; box-shadow:0 5px 18px #1d35570a; min-height:155px; }
+    .top { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+    .state { font-weight:700; font-size:15px; }
+    .icon { font-size:25px; }
+    .temp { font-size:35px; font-weight:750; letter-spacing:-1.5px; margin:12px 0 2px; }
+    .desc { color:var(--muted); font-size:13px; }
+    .details { display:flex; gap:13px; flex-wrap:wrap; margin-top:13px; padding-top:11px; border-top:1px solid #eef0f4; color:#596579; font-size:12px; }
+    .status { padding:20px; text-align:center; color:var(--muted); background:#ffffffb8; border:1px dashed #cbd5e1; border-radius:16px; }
+    .foot { color:var(--muted); font-size:12px; line-height:1.6; margin-top:22px; }
+    .error { color:#b42318; }
+    @media (max-width:600px) { .wrap{padding-top:25px} .actions,input{width:100%} }
+  </style>
 </head>
-
 <body>
-
-<div class="container">
-
-    <h1>Love Calculator</h1>
-
-    <div class="heart">❤️</div>
-
-    <p>Discover your love compatibility!</p>
-
-    <input type="text" id="name1"
-           placeholder="Enter Your Name">
-
-    <input type="text" id="name2"
-           placeholder="Enter Your Partner's Name">
-
-    <button onclick="calculateLove()">
-        Calculate Love ❤️
-    </button>
-
-    <div id="result"></div>
-    <div id="message"></div>
-
-</div>
-
+  <main class="wrap">
+    <header>
+      <div>
+        <h1>🇮🇳 India State Temperature</h1>
+        <p class="sub">Live weather for the capital cities of India's 28 states.</p>
+      </div>
+      <div class="actions">
+        <input id="search" type="search" placeholder="Search a state..." aria-label="Search states" />
+        <button id="refresh">↻ Refresh temperatures</button>
+      </div>
+    </header>
+    <div class="info"><span id="updated">Loading current weather…</span><span>Temperatures shown in °C</span></div>
+    <section id="grid" class="grid" aria-live="polite"><div class="status">Fetching weather data…</div></section>
+    <p class="foot">Weather data is retrieved from the Open-Meteo API. Each card shows the current conditions for that state's capital city, not a temperature average for the entire state. An internet connection is required. Weather values can vary across different districts.</p>
+  </main>
 <script>
-    function calculateLove() {
-
-        let name1 = document.getElementById("name1").value.trim();
-        let name2 = document.getElementById("name2").value.trim();
-
-        if (name1 === "" || name2 === "") {
-            alert("Please enter both names!");
-            return;
-        }
-
-        // Fun, repeatable percentage based on names
-        let combined = (name1 + name2).toLowerCase();
-        let score = 0;
-
-        for (let i = 0; i < combined.length; i++) {
-            score = (score * 31 + combined.charCodeAt(i)) % 101;
-        }
-
-        let percentage = score;
-
-        document.getElementById("result").innerHTML =
-            percentage + "% ❤️";
-
-        let message = "";
-
-        if (percentage >= 80) {
-            message = "Wow! Perfect love match! 💕";
-        } else if (percentage >= 60) {
-            message = "Beautiful connection! 🥰";
-        } else if (percentage >= 40) {
-            message = "There is potential for love! 💖";
-        } else {
-            message = "Love needs patience and understanding! ❤️";
-        }
-
-        document.getElementById("message").innerHTML = message;
+const states = [
+  {name:'Andhra Pradesh', city:'Amaravati', lat:16.5062, lon:80.6480},
+  {name:'Arunachal Pradesh', city:'Itanagar', lat:27.0844, lon:93.6053},
+  {name:'Assam', city:'Dispur', lat:26.1433, lon:91.7898},
+  {name:'Bihar', city:'Patna', lat:25.5941, lon:85.1376},
+  {name:'Chhattisgarh', city:'Raipur', lat:21.2514, lon:81.6296},
+  {name:'Goa', city:'Panaji', lat:15.4909, lon:73.8278},
+  {name:'Gujarat', city:'Gandhinagar', lat:23.2156, lon:72.6369},
+  {name:'Haryana', city:'Chandigarh', lat:30.7333, lon:76.7794},
+  {name:'Himachal Pradesh', city:'Shimla', lat:31.1048, lon:77.1734},
+  {name:'Jharkhand', city:'Ranchi', lat:23.3441, lon:85.3096},
+  {name:'Karnataka', city:'Bengaluru', lat:12.9716, lon:77.5946},
+  {name:'Kerala', city:'Thiruvananthapuram', lat:8.5241, lon:76.9366},
+  {name:'Madhya Pradesh', city:'Bhopal', lat:23.2599, lon:77.4126},
+  {name:'Maharashtra', city:'Mumbai', lat:19.0760, lon:72.8777},
+  {name:'Manipur', city:'Imphal', lat:24.8170, lon:93.9368},
+  {name:'Meghalaya', city:'Shillong', lat:25.5788, lon:91.8933},
+  {name:'Mizoram', city:'Aizawl', lat:23.7271, lon:92.7176},
+  {name:'Nagaland', city:'Kohima', lat:25.6751, lon:94.1086},
+  {name:'Odisha', city:'Bhubaneswar', lat:20.2961, lon:85.8245},
+  {name:'Punjab', city:'Chandigarh', lat:30.7333, lon:76.7794},
+  {name:'Rajasthan', city:'Jaipur', lat:26.9124, lon:75.7873},
+  {name:'Sikkim', city:'Gangtok', lat:27.3389, lon:88.6065},
+  {name:'Tamil Nadu', city:'Chennai', lat:13.0827, lon:80.2707},
+  {name:'Telangana', city:'Hyderabad', lat:17.3850, lon:78.4867},
+  {name:'Tripura', city:'Agartala', lat:23.8315, lon:91.2868},
+  {name:'Uttar Pradesh', city:'Lucknow', lat:26.8467, lon:80.9462},
+  {name:'Uttarakhand', city:'Dehradun', lat:30.3165, lon:78.0322},
+  {name:'West Bengal', city:'Kolkata', lat:22.5726, lon:88.3639}
+];
+const grid = document.getElementById('grid');
+const updated = document.getElementById('updated');
+const search = document.getElementById('search');
+const refresh = document.getElementById('refresh');
+let weatherRows = [];
+function weatherInfo(code) {
+  if (code === 0) return ['☀️','Clear'];
+  if ([1,2].includes(code)) return ['🌤️','Partly cloudy'];
+  if (code === 3) return ['☁️','Overcast'];
+  if ([45,48].includes(code)) return ['🌫️','Fog'];
+  if ([51,53,55,56,57].includes(code)) return ['🌦️','Drizzle'];
+  if ([61,63,65,66,67,80,81,82].includes(code)) return ['🌧️','Rain'];
+  if ([71,73,75,77,85,86].includes(code)) return ['❄️','Snow'];
+  if ([95,96,99].includes(code)) return ['⛈️','Thunderstorm'];
+  return ['🌡️','Conditions unavailable'];
+}
+function render() {
+  const q = search.value.trim().toLowerCase();
+  const rows = weatherRows.filter(x => x.name.toLowerCase().includes(q) || x.city.toLowerCase().includes(q));
+  if (!rows.length) { grid.innerHTML = '<div class="status">No matching state found.</div>'; return; }
+  grid.innerHTML = rows.map(x => `
+    <article class="card">
+      <div class="top"><span class="state">${x.name}</span><span class="icon">${x.icon}</span></div>
+      <div class="temp">${x.temp == null ? '--' : Math.round(x.temp) + '°C'}</div>
+      <div class="desc">${x.city} · ${x.description}</div>
+      <div class="details"><span>Feels like: ${x.feels == null ? '--' : Math.round(x.feels) + '°C'}</span><span>Humidity: ${x.humidity == null ? '--' : x.humidity + '%'}</span><span>Wind: ${x.wind == null ? '--' : Math.round(x.wind) + ' km/h'}</span></div>
+    </article>`).join('');
+}
+async function loadWeather() {
+  refresh.disabled = true; refresh.textContent = 'Loading…';
+  updated.textContent = 'Updating weather data…';
+  const results = await Promise.all(states.map(async s => {
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Weather request failed');
+      const data = await response.json();
+      const c = data.current;
+      const [icon, description] = weatherInfo(c.weather_code);
+      return {...s, temp:c.temperature_2m, feels:c.apparent_temperature, humidity:c.relative_humidity_2m, wind:c.wind_speed_10m, icon, description};
+    } catch (e) {
+      return {...s, temp:null, feels:null, humidity:null, wind:null, icon:'⚠️', description:'Unable to load data'};
     }
+  }));
+  weatherRows = results;
+  render();
+  const failed = results.filter(x => x.temp == null).length;
+  updated.textContent = `Last updated: ${new Date().toLocaleString()}${failed ? ` · ${failed} location(s) unavailable` : ''}`;
+  refresh.disabled = false; refresh.textContent = '↻ Refresh temperatures';
+}
+search.addEventListener('input', render);
+refresh.addEventListener('click', loadWeather);
+loadWeather();
 </script>
-
 </body>
 </html>

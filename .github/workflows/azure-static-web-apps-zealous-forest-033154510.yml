@@ -3,9 +3,7 @@ name: Delete All Azure Resource Groups
 
 on:
   schedule:
-    # Every day at 12:45 PM IST (7:15 UTC)
-    - cron: '25 7 * * *'
-
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 permissions:

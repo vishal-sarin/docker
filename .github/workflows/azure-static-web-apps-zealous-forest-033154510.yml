@@ -4,7 +4,6 @@ name: Delete All Azure Resource Groups
 on:
   schedule:
     - cron: '*/5 * * * *'
-  workflow_dispatch:
 
 permissions:
   id-token: write

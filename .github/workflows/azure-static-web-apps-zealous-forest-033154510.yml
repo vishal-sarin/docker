@@ -1,7 +1,11 @@
 
-name: Test Azure OIDC Login
+name: Delete All Azure Resource Groups
 
 on:
+  schedule:
+    # Every day at 12:45 PM IST (7:15 UTC)
+    - cron: '15 7 * * *'
+
   workflow_dispatch:
 
 permissions:
@@ -9,10 +13,11 @@ permissions:
   contents: read
 
 jobs:
-  azure-login:
+  delete-resource-groups:
     runs-on: ubuntu-latest
 
     steps:
+      # Step 1: Azure Login using OIDC
       - name: Azure Login
         uses: azure/login@v2
         with:
@@ -20,7 +25,62 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Verify Azure Account
+      # Step 2: List Resource Groups
+      - name: List Resource Groups
+        id: list
+        shell: bash
         run: |
-          az account show -o table
-          az group list -o table
+          az group list \
+            --query "[].name" \
+            -o tsv > resource-groups.txt
+
+          echo "Resource Groups found:"
+          cat resource-groups.txt
+
+      # Step 3: Delete All Resource Groups
+      - name: Delete Resource Groups
+        id: delete
+        shell: bash
+        run: |
+          while IFS= read -r rg; do
+            [ -z "$rg" ] && continue
+
+            echo "Deleting Resource Group: $rg"
+
+            az group delete \
+              --name "$rg" \
+              --yes \
+              --no-wait
+
+            echo "Deletion initiated for: $rg"
+
+          done < resource-groups.txt
+
+      # Step 4: Send Email Notification
+      - name: Send Email Notification
+        if: always()
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.EMAIL_USERNAME }}
+          password: ${{ secrets.EMAIL_PASSWORD }}
+          subject: Azure Resource Group Deletion Report
+          to: vishal.sarinvit@gmail.com
+          from: GitHub Azure Automation
+          body: |
+            Hello Vishal,
+
+            Azure Resource Group deletion workflow executed.
+
+            Workflow Status: ${{ job.status }}
+
+            Repository: ${{ github.repository }}
+
+            Workflow Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Please check Azure Portal to verify deletion status.
+
+            Regards,
+            GitHub Actions Automation

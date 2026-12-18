@@ -1,4 +1,3 @@
-```yaml
 name: Delete All Azure Resource Groups Except Locked
 
 on:

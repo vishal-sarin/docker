@@ -1,0 +1,157 @@
+
+name: Create Azure Terraform Backend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  create-backend:
+    name: Create Azure Backend Infrastructure
+    runs-on: ubuntu-latest
+
+    env:
+      AZURE_RESOURCE_GROUP: rg-terraform-backend
+      AZURE_LOCATION: centralindia
+      AZURE_STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
+      AZURE_CONTAINER: tfstate
+
+    steps:
+      # 1. Checkout repository
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 2. Login to Azure using OIDC
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # 3. Verify Azure subscription
+      - name: Verify Azure Subscription
+        run: |
+          az account show --output table
+
+      # 4. Create Resource Group
+      - name: Create Resource Group
+        run: |
+          az group create \
+            --name "$AZURE_RESOURCE_GROUP" \
+            --location "$AZURE_LOCATION" \
+            --output table
+
+      # 5. Validate storage account name
+      - name: Validate Storage Account Name
+        run: |
+          if [ -z "$AZURE_STORAGE_ACCOUNT" ]; then
+            echo "ERROR: Set repository variable AZURE_STORAGE_ACCOUNT."
+            exit 1
+          fi
+
+          if ! [[ "$AZURE_STORAGE_ACCOUNT" =~ ^[a-z0-9]{3,24}$ ]]; then
+            echo "ERROR: Storage name must be 3-24 lowercase letters or numbers."
+            exit 1
+          fi
+
+      # 6. Create Storage Account
+      - name: Create Storage Account
+        run: |
+          if az storage account show \
+            --name "$AZURE_STORAGE_ACCOUNT" \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            >/dev/null 2>&1; then
+
+            echo "Storage account already exists."
+
+          else
+            az storage account create \
+              --name "$AZURE_STORAGE_ACCOUNT" \
+              --resource-group "$AZURE_RESOURCE_GROUP" \
+              --location "$AZURE_LOCATION" \
+              --sku Standard_GRS \
+              --kind StorageV2 \
+              --https-only true \
+              --min-tls-version TLS1_2 \
+              --allow-blob-public-access false \
+              --allow-shared-key-access false \
+              --output table
+          fi
+
+      # 7. Enable Blob Versioning
+      - name: Enable Blob Versioning
+        run: |
+          az storage account blob-service-properties update \
+            --account-name "$AZURE_STORAGE_ACCOUNT" \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --enable-versioning true \
+            --output none
+
+      # 8. Create Blob Container
+      - name: Create Terraform State Container
+        run: |
+          EXISTS=$(az storage container exists \
+            --name "$AZURE_CONTAINER" \
+            --account-name "$AZURE_STORAGE_ACCOUNT" \
+            --auth-mode login \
+            --query exists \
+            --output tsv)
+
+          if [ "$EXISTS" = "true" ]; then
+            echo "Container already exists."
+          else
+            az storage container create \
+              --name "$AZURE_CONTAINER" \
+              --account-name "$AZURE_STORAGE_ACCOUNT" \
+              --auth-mode login \
+              --public-access off \
+              --output table
+          fi
+
+      # 9. Generate Terraform backend file
+      - name: Generate tfbackend.tf
+        run: |
+          cat > tfbackend.tf <<EOF
+          terraform {
+            backend "azurerm" {
+              resource_group_name  = "$AZURE_RESOURCE_GROUP"
+              storage_account_name = "$AZURE_STORAGE_ACCOUNT"
+              container_name       = "$AZURE_CONTAINER"
+              key                  = "dev.terraform.tfstate"
+              use_azuread_auth     = true
+            }
+          }
+          EOF
+
+          echo "Generated tfbackend.tf:"
+          cat tfbackend.tf
+
+      # 10. Upload generated backend file
+      - name: Upload tfbackend.tf
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-backend-config
+          path: tfbackend.tf
+          if-no-files-found: error
+          retention-days: 30
+
+      # 11. Display completion summary
+      - name: Backend Creation Summary
+        run: |
+          {
+            echo "## Azure Terraform Backend Created"
+            echo ""
+            echo "| Setting | Value |"
+            echo "|---|---|"
+            echo "| Resource Group | $AZURE_RESOURCE_GROUP |"
+            echo "| Region | $AZURE_LOCATION |"
+            echo "| Storage Account | $AZURE_STORAGE_ACCOUNT |"
+            echo "| Container | $AZURE_CONTAINER |"
+            echo "| Backend file | tfbackend.tf |"
+            echo ""
+            echo "Download the tfbackend.tf file from the workflow artifacts."
+          } >> "$GITHUB_STEP_SUMMARY"

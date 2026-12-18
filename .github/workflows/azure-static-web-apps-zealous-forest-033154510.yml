@@ -22,36 +22,158 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      # Step 2: List Resource Groups
-      - name: List Resource Groups
-        id: list
+      - name: Resource Group Cleanup
         shell: bash
         run: |
-          az group list \
+
+          set -Eeuo pipefail
+
+          SUBSCRIPTION_ID="$AZURE_SUBSCRIPTION_ID"
+
+          DELETED=0
+          SKIPPED=0
+          FAILED=0
+          TOTAL=0
+
+          echo "======================================"
+          echo "AZURE RESOURCE GROUP CLEANUP"
+          echo "======================================"
+
+          az account set --subscription "$SUBSCRIPTION_ID"
+
+          echo "Subscription: $SUBSCRIPTION_ID"
+          echo "Dry Run: $DRY_RUN"
+
+          # Safety validation
+          if [[ "$DRY_RUN" == "false" && "$CONFIRM_DELETE" != "DELETE" ]]; then
+            echo "ERROR: Explicit DELETE confirmation required."
+            exit 1
+          fi
+
+          # Validate subscription-level locks
+          echo "Checking subscription-level locks..."
+
+          SUB_LOCKS=$(az lock list \
+            --scope "/subscriptions/$SUBSCRIPTION_ID" \
+            --query "[?level=='CanNotDelete' || level=='ReadOnly'] | length(@)" \
+            --output tsv)
+
+          if [[ "$SUB_LOCKS" -gt 0 ]]; then
+            echo "Protective subscription lock detected."
+            echo "Skipping all Resource Groups for safety."
+            exit 1
+          fi
+
+          # Get Resource Groups
+          RESOURCE_GROUPS=$(az group list \
+            --subscription "$SUBSCRIPTION_ID" \
             --query "[].name" \
-            -o tsv > resource-groups.txt
+            --output tsv)
 
-          echo "Resource Groups found:"
-          cat resource-groups.txt
+          if [[ -z "$RESOURCE_GROUPS" ]]; then
+            echo "No Resource Groups found."
+            exit 0
+          fi
 
-      # Step 3: Delete All Resource Groups
-      - name: Delete Resource Groups
-        id: delete
-        shell: bash
-        run: |
-          while IFS= read -r rg; do
-            [ -z "$rg" ] && continue
+          while IFS= read -r RG; do
 
-            echo "Deleting Resource Group: $rg"
+            [[ -z "$RG" ]] && continue
 
-            az group delete \
-              --name "$rg" \
+            TOTAL=$((TOTAL + 1))
+
+            echo ""
+            echo "Checking Resource Group: $RG"
+
+            # Check Resource Group locks
+            if ! LOCKS=$(az lock list \
+              --resource-group "$RG" \
+              --subscription "$SUBSCRIPTION_ID" \
+              --query "[?level=='CanNotDelete' || level=='ReadOnly']" \
+              --output json); then
+
+              echo "ERROR: Cannot verify locks. Skipping $RG."
+              SKIPPED=$((SKIPPED + 1))
+              continue
+            fi
+
+            LOCK_COUNT=$(jq 'length' <<< "$LOCKS")
+
+            if [[ "$LOCK_COUNT" -gt 0 ]]; then
+
+              echo "LOCKED: $RG"
+              jq -r '.[] | "Lock: \(.name), Level: \(.level), Scope: \(.id)"' <<< "$LOCKS"
+
+              SKIPPED=$((SKIPPED + 1))
+              continue
+            fi
+
+            # Dry run
+            if [[ "$DRY_RUN" == "true" ]]; then
+              echo "DRY RUN: Eligible for deletion: $RG"
+              continue
+            fi
+
+            # Delete Resource Group
+            echo "Deleting Resource Group: $RG"
+
+            if az group delete \
+              --name "$RG" \
+              --subscription "$SUBSCRIPTION_ID" \
               --yes \
-              --no-wait
+              --no-wait; then
 
-            echo "Deletion initiated for: $rg"
+              echo "Deletion initiated: $RG"
 
-          done < resource-groups.txt
+              # Wait until Resource Group is deleted
+              while true; do
+
+                EXISTS=$(az group exists \
+                  --name "$RG" \
+                  --subscription "$SUBSCRIPTION_ID" \
+                  --output tsv) || {
+                    echo "Unable to verify deletion of $RG"
+                    FAILED=$((FAILED + 1))
+                    break
+                  }
+
+                if [[ "$EXISTS" == "false" ]]; then
+                  echo "Successfully deleted: $RG"
+                  DELETED=$((DELETED + 1))
+                  break
+                fi
+
+                echo "Waiting for deletion: $RG"
+                sleep 15
+
+              done
+
+            else
+              echo "FAILED: $RG"
+              FAILED=$((FAILED + 1))
+            fi
+
+          done <<< "$RESOURCE_GROUPS"
+
+          # Final summary
+          echo ""
+          echo "======================================"
+          echo "CLEANUP SUMMARY"
+          echo "======================================"
+
+          echo "Total Resource Groups : $TOTAL"
+          echo "Deleted               : $DELETED"
+          echo "Skipped / Locked      : $SKIPPED"
+          echo "Failed                : $FAILED"
+
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "DRY RUN COMPLETED - Nothing deleted."
+          fi
+
+          echo "======================================"
+
+          if [[ "$FAILED" -gt 0 ]]; then
+            exit 1
+          fi
 
       # Step 4: Send Email Notification
       - name: Send Email Notification

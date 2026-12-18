@@ -14,7 +14,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # Step 1: Azure Login using OIDC
+
+      # 1. Checkout repository
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 2. Azure OIDC Login
       - name: Azure Login
         uses: azure/login@v2
         with:
@@ -22,11 +27,16 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      # 3. Verify subscription
+      - name: Verify Azure Subscription
+        shell: bash
+        run: |
+         az account show --output table
+
+      # 4. Delete unlocked Resource Groups
       - name: Resource Group Cleanup
         shell: bash
         run: |
-
-          set -Eeuo pipefail
 
           SUBSCRIPTION_ID="$AZURE_SUBSCRIPTION_ID"
 

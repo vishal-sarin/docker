@@ -2,9 +2,9 @@ name: Delete All Azure Resource Groups
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: "*/5 * * * *"
     # Every day at 1:00 AM IST (19:30 UTC)
-    - cron: '30 19 * * *'
+    - cron: "30 19 * * *"
   workflow_dispatch:
 
 permissions:
@@ -41,17 +41,63 @@ jobs:
         id: delete
         shell: bash
         run: |
+          subscription_id=$(az account show --query id -o tsv)
+
+          # Never delete the Terraform backend resource group.
+          protected_resource_groups="rg-terraform-backend"
+
           while IFS= read -r rg; do
             [ -z "$rg" ] && continue
 
+            if [[ " $protected_resource_groups " == *" $rg "* ]]; then
+              echo "Skipping protected Resource Group: $rg"
+              continue
+            fi
+
+            rg_id=$(az group show --name "$rg" --query id -o tsv)
+            rg_locked=false
+
+            # Subscription and resource-group locks (including locks below the RG)
+            # are compared so protected or locked scopes can be skipped.
+            while IFS= read -r lock_scope; do
+              [ -z "$lock_scope" ] && continue
+
+              if [[ "$rg_id" == "$lock_scope" ||
+                    "$rg_id" == "$lock_scope/"* ||
+                    "$lock_scope" == "$rg_id/"* ]]; then
+                rg_locked=true
+                break
+              fi
+            done < <(
+              az lock list \
+                --scope "/subscriptions/$subscription_id" \
+                --query "[].scope" \
+                -o tsv 2>/dev/null
+            )
+
+            if [[ "$rg_locked" == true ]]; then
+              echo "Skipping locked Resource Group: $rg"
+              continue
+            fi
+
             echo "Deleting Resource Group: $rg"
 
-            az group delete \
+            delete_output=$(az group delete \
               --name "$rg" \
               --yes \
-              --no-wait
+              --no-wait 2>&1)
+            delete_status=$?
 
-            echo "Deletion initiated for: $rg"
+            if [[ $delete_status -eq 0 ]]; then
+              echo "Deletion initiated for: $rg"
+            elif [[ "$delete_output" == *"ScopeLocked"* ||
+                    "$delete_output" == *"cannot perform delete operation"* ]]; then
+              echo "Skipping Resource Group with a lock: $rg"
+            else
+              echo "Failed to initiate deletion for $rg:"
+              echo "$delete_output"
+              exit 1
+            fi
           done < resource-groups.txt
 
       # Step 4: Send Email Notification

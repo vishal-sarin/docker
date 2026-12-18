@@ -1,12 +1,10 @@
-name: Delete All Azure Resource Groups Except Locked
-
+name: Delete All Azure Resource Groups
 on:
   schedule:
     # Every day at 1:00 AM IST (19:30 UTC)
     - cron: '30 19 * * *'
 
   workflow_dispatch:
-
 permissions:
   id-token: write
   contents: read
@@ -36,36 +34,15 @@ jobs:
           echo "Resource Groups found:"
           cat resource-groups.txt
 
-      # Step 3: Skip Locked Resource Groups and Delete Unlocked Groups
-      - name: Delete Unlocked Resource Groups
+      # Step 3: Delete All Resource Groups
+      - name: Delete Resource Groups
         id: delete
         shell: bash
         run: |
-          set -euo pipefail
-
-          deleted=""
-          skipped=""
-
           while IFS= read -r rg; do
             [ -z "$rg" ] && continue
 
-            echo "Checking Resource Group: $rg"
-
-            # Check CanNotDelete and ReadOnly locks
-            locks=$(az lock list \
-              --resource-group "$rg" \
-              --query "[?level=='CanNotDelete' || level=='ReadOnly'].id" \
-              -o tsv)
-
-            if [ -n "$locks" ]; then
-              echo "SKIPPING: $rg has a resource lock."
-              echo "$locks"
-
-              skipped="${skipped}${rg}\n"
-              continue
-            fi
-
-            echo "No locks found. Deleting Resource Group: $rg"
+            echo "Deleting Resource Group: $rg"
 
             az group delete \
               --name "$rg" \
@@ -73,20 +50,8 @@ jobs:
               --no-wait
 
             echo "Deletion initiated for: $rg"
-            deleted="${deleted}${rg}\n"
 
           done < resource-groups.txt
-
-          # Save results for email notification
-          {
-            echo "DELETED_GROUPS<<EOF"
-            printf '%b' "$deleted"
-            echo "EOF"
-
-            echo "SKIPPED_GROUPS<<EOF"
-            printf '%b' "$skipped"
-            echo "EOF"
-          } >> "$GITHUB_ENV"
 
       # Step 4: Send Email Notification
       - name: Send Email Notification
@@ -108,20 +73,11 @@ jobs:
 
             Workflow Status: ${{ job.status }}
 
-            Deleted Resource Groups:
-            ${{ env.DELETED_GROUPS }}
-
-            Skipped Locked Resource Groups:
-            ${{ env.SKIPPED_GROUPS }}
-
             Repository: ${{ github.repository }}
 
-            Workflow Run:
-            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            Workflow Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-            Note: Deletion was initiated using --no-wait.
-            Please check Azure Portal to verify final deletion status.
+            Please check Azure Portal to verify deletion status.
 
             Regards,
             GitHub Actions Automation
-```

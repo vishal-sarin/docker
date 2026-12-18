@@ -97,6 +97,7 @@ jobs:
           EXISTS=$(az storage container exists \
             --name "$AZURE_CONTAINER" \
             --account-name "$AZURE_STORAGE_ACCOUNT" \
+            --auth-mode login \
             --query exists \
             --output tsv)
 
@@ -106,6 +107,7 @@ jobs:
             az storage container create \
               --name "$AZURE_CONTAINER" \
               --account-name "$AZURE_STORAGE_ACCOUNT" \
+              --auth-mode login \
               --public-access off \
               --output table
           fi
@@ -120,6 +122,7 @@ jobs:
               storage_account_name = "$AZURE_STORAGE_ACCOUNT"
               container_name       = "$AZURE_CONTAINER"
               key                  = "dev.terraform.tfstate"
+              use_azuread_auth     = true
             }
           }
           EOF

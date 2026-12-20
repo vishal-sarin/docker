@@ -1,0 +1,79 @@
+name: Deploy Frontend to Azure Static Web Apps
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/azure-static-web-apps.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    name: Build and Deploy Job
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      - name: Install and Build Frontend
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npm run build
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID || 'f6a7fbc5-9e0b-4255-991b-523f4ef5e5c1' }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID || '79f62226-1170-4ec2-ad10-37f50e840c5a' }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || '83dd7298-ec1a-412b-8a01-932b59f5bcd9' }}
+
+      - name: Get or Create Azure Static Web App & Fetch Token
+        id: swa
+        shell: bash
+        run: |
+          set -euo pipefail
+          RG="${{ vars.AZURE_RESOURCE_GROUP || 'rg-amcs-dairy' }}"
+          SWA_NAME="${{ vars.AZURE_STATIC_WEB_APP_NAME || 'amcs-dairy-frontend' }}"
+          LOCATION="${{ vars.AZURE_LOCATION || 'centralus' }}"
+
+          EXISTING_NAME=$(az staticwebapp list --query "[0].name" -o tsv || true)
+          EXISTING_RG=$(az staticwebapp list --query "[0].resourceGroup" -o tsv || true)
+
+          if [ -n "$EXISTING_NAME" ] && [ -n "$EXISTING_RG" ]; then
+            SWA_NAME="$EXISTING_NAME"
+            RG="$EXISTING_RG"
+          else
+            az group create --name "$RG" --location "$LOCATION"
+            az staticwebapp create --name "$SWA_NAME" --resource-group "$RG" --location "$LOCATION" --sku Free
+          fi
+
+          TOKEN=$(az staticwebapp secrets list --name "$SWA_NAME" --resource-group "$RG" --query "properties.apiKey" -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: "upload"
+          app_location: "frontend/dist"
+          skip_app_build: true
+          output_location: ""

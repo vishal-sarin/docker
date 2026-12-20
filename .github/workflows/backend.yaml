@@ -11,7 +11,7 @@ permissions:
 jobs:
   create-backend:
     name: Create Azure Backend Infrastructure
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
 
     env:
       AZURE_RESOURCE_GROUP: rg-terraform-backend

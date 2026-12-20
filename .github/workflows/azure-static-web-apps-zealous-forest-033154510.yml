@@ -44,18 +44,18 @@ jobs:
           subscription_id=$(az account show --query id -o tsv)
 
           # Never delete the Terraform backend resource group.
-          protected_resource_groups="rg-terraform-backend"
+          # protected_resource_groups="rg-terraform-backend"
 
-          while IFS= read -r rg; do
-            [ -z "$rg" ] && continue
+          # while IFS= read -r rg; do
+          #   [ -z "$rg" ] && continue
 
-            if [[ " $protected_resource_groups " == *" $rg "* ]]; then
-              echo "Skipping protected Resource Group: $rg"
-              continue
-            fi
+          #   if [[ " $protected_resource_groups " == *" $rg "* ]]; then
+          #     echo "Skipping protected Resource Group: $rg"
+          #     continue
+          #   fi
 
-            rg_id=$(az group show --name "$rg" --query id -o tsv)
-            rg_locked=false
+          #   rg_id=$(az group show --name "$rg" --query id -o tsv)
+          #   rg_locked=false
 
             # Subscription and resource-group locks (including locks below the RG)
             # are compared so protected or locked scopes can be skipped.

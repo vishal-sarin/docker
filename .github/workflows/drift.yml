@@ -1,0 +1,125 @@
+name: Terraform Drift Detection
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  detect-drift:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Azure Login using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Terraform Init
+        env:
+          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          ARM_USE_OIDC: "true"
+        run: |
+          terraform init -input=false \
+            -backend-config="resource_group_name=rg-terraform-backend" \
+            -backend-config="storage_account_name=tfstate6fae0aca" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=dev.terraform.tfstate" \
+            -backend-config="subscription_id=${{ secrets.AZURE_SUBSCRIPTION_ID }}" \
+            -backend-config="tenant_id=${{ secrets.AZURE_TENANT_ID }}" \
+            -backend-config="client_id=${{ secrets.AZURE_CLIENT_ID }}" \
+            -backend-config="use_oidc=true" \
+            -backend-config="use_azuread_auth=true"
+
+      - name: Check Terraform Drift
+        id: drift
+        env:
+          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          ARM_USE_OIDC: "true"
+        shell: bash
+        run: |
+          set +e
+
+          terraform plan \
+            -input=false \
+            -refresh=true \
+            -lock-timeout=5m \
+            -detailed-exitcode \
+            -no-color \
+            > drift-report.txt 2>&1
+
+          PLAN_EXIT_CODE=$?
+
+          set -e
+
+          echo "Terraform exit code: $PLAN_EXIT_CODE"
+
+          if [ "$PLAN_EXIT_CODE" -eq 2 ]; then
+            echo "drift_detected=true" >> "$GITHUB_OUTPUT"
+            echo "Infrastructure changes detected."
+          elif [ "$PLAN_EXIT_CODE" -eq 0 ]; then
+            echo "drift_detected=false" >> "$GITHUB_OUTPUT"
+            echo "No infrastructure changes detected."
+          else
+            echo "Terraform plan failed."
+            cat drift-report.txt
+            exit 1
+          fi
+
+      - name: Upload Drift Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-drift-report
+          path: drift-report.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Send Drift Email
+        if: steps.drift.outputs.drift_detected == 'true'
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+
+          subject: "Terraform Drift Detected - ${{ github.repository }}"
+
+          to: vishal.sarinvit@gmail.com
+          from: ${{ secrets.SMTP_USERNAME }}
+
+          body: |
+            Hello,
+
+            Terraform infrastructure changes have been detected.
+
+            Repository: ${{ github.repository }}
+            Branch: ${{ github.ref_name }}
+
+            Workflow:
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Please review the Terraform drift report.
+
+          attachments: drift-report.txt
